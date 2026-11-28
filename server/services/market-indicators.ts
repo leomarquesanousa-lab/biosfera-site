@@ -5,8 +5,16 @@ import {
   type MarketQuote, type MarketSnapshot,
 } from '@/lib/market-indicators';
 
-type IndexQuote = MarketQuote & { sessionStart: number; sessionEnd: number };
-type Cache<T> = { value: T; nextCheck: number; pending?: Promise<T> };
+type IndexQuote = MarketQuote & {
+  sessionStart: number;
+  sessionEnd: number;
+};
+
+type Cache<T> = {
+  value: T;
+  nextCheck: number;
+  pending?: Promise<T>;
+};
 
 const shared = globalThis as typeof globalThis & {
   biosferaMarket?: {
@@ -20,32 +28,62 @@ const cache = shared.biosferaMarket ??= {
   ibovespa: { value: null, nextCheck: 0 },
 };
 
-function quote(value: unknown, change: unknown, asOf: unknown): MarketQuote | null {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0
-    || typeof change !== 'number' || !Number.isFinite(change)
-    || typeof asOf !== 'number' || !Number.isSafeInteger(asOf) || asOf <= 0) return null;
+function quote(
+  value: unknown,
+  change: unknown,
+  asOf: unknown
+): MarketQuote | null {
+  if (
+    typeof value !== 'number' ||
+    !Number.isFinite(value) ||
+    value <= 0 ||
+    typeof change !== 'number' ||
+    !Number.isFinite(change) ||
+    typeof asOf !== 'number' ||
+    !Number.isSafeInteger(asOf) ||
+    asOf <= 0
+  ) return null;
 
   return { value, change, asOf };
 }
 
 async function getJson(url: string) {
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    'User-Agent': 'Mozilla/5.0',
+  };
+
+  if (
+    new URL(url).hostname === 'economia.awesomeapi.com.br'
+  ) {
+    const apiKey = process.env.AWESOMEAPI_KEY?.trim();
+
+    if (!apiKey) {
+      throw new Error('AWESOMEAPI_KEY não configurada.');
+    }
+
+    headers['x-api-key'] = apiKey;
+  }
+
   const response = await fetch(url, {
     cache: 'no-store',
     signal: AbortSignal.timeout(10000),
-    headers: {
-      Accept: 'application/json',
-      'User-Agent': 'Mozilla/5.0',
-    },
+    headers,
   });
 
   if (!response.ok) {
-    throw new Error('Provedor de cotações indisponível.');
+    throw new Error(
+      `Provedor de cotações: HTTP ${response.status}`
+    );
   }
 
   return response.json();
 }
 
-function refresh<T>(entry: Cache<T>, load: (previous: T) => Promise<T>): Promise<T> {
+function refresh<T>(
+  entry: Cache<T>,
+  load: (previous: T) => Promise<T>
+): Promise<T> {
   if (entry.pending) return entry.pending;
 
   const now = Date.now();
@@ -56,17 +94,27 @@ function refresh<T>(entry: Cache<T>, load: (previous: T) => Promise<T>): Promise
 
   entry.nextCheck = now + MARKET_REFRESH_MS;
 
-  entry.pending = load(entry.value).then(value => {
-    entry.value = value;
-    return value;
-  }, () => entry.value).finally(() => {
-    entry.pending = undefined;
-  });
+  entry.pending = load(entry.value)
+    .then(value => {
+      entry.value = value;
+      return value;
+    }, error => {
+      console.error(
+        '[Market Indicators]',
+        error instanceof Error ? error.message : 'Falha na consulta'
+      );
+      return entry.value;
+    })
+    .finally(() => {
+      entry.pending = undefined;
+    });
 
   return entry.pending;
 }
 
-async function loadCurrencies(previous: MarketSnapshot['currencies']) {
+async function loadCurrencies(
+  previous: MarketSnapshot['currencies']
+) {
   const data = await getJson(
     'https://economia.awesomeapi.com.br/json/last/USD-BRL,EUR-BRL,BTC-BRL'
   );
@@ -87,7 +135,10 @@ async function loadCurrencies(previous: MarketSnapshot['currencies']) {
           )
         : null;
 
-    const latest = latestMarketQuote(previous[symbol], parsed);
+    const latest = latestMarketQuote(
+      previous[symbol],
+      parsed
+    );
 
     if (latest) {
       result[symbol] = latest;
@@ -97,7 +148,9 @@ async function loadCurrencies(previous: MarketSnapshot['currencies']) {
   return result;
 }
 
-async function loadIbovespa(previous: IndexQuote | null) {
+async function loadIbovespa(
+  previous: IndexQuote | null
+) {
   const data = await getJson(
     'https://query1.finance.yahoo.com/v8/finance/chart/%5EBVSP?range=5d&interval=1d'
   );
@@ -138,7 +191,10 @@ const b3Clock = new Intl.DateTimeFormat('en-US', {
   hourCycle: 'h23',
 });
 
-function checkIbovespa(previous: IndexQuote | null, now: number) {
+function checkIbovespa(
+  previous: IndexQuote | null,
+  now: number
+) {
   if (!previous) return true;
 
   if (now < previous.sessionStart) return false;
@@ -148,23 +204,32 @@ function checkIbovespa(previous: IndexQuote | null, now: number) {
     now <= previous.sessionEnd + 30 * 60 * 1000
   ) return true;
 
-  // When the provider still reports the previous session, check again in the
-  // B3 trading window. The provider's regular quote remains authoritative.
-
   const parts = b3Clock.formatToParts(now);
 
   if (previous.sessionEnd) {
-    const end = b3Clock.formatToParts(previous.sessionEnd);
+    const end = b3Clock.formatToParts(
+      previous.sessionEnd
+    );
 
-    if (['year', 'month', 'day'].every(type =>
-      parts.find(part => part.type === type)?.value ===
-      end.find(part => part.type === type)?.value
-    )) return false;
+    if (
+      ['year', 'month', 'day'].every(type =>
+        parts.find(part => part.type === type)?.value ===
+        end.find(part => part.type === type)?.value
+      )
+    ) return false;
   }
 
-  const weekday = parts.find(part => part.type === 'weekday')?.value;
-  const hour = Number(parts.find(part => part.type === 'hour')?.value);
-  const minute = Number(parts.find(part => part.type === 'minute')?.value);
+  const weekday = parts.find(
+    part => part.type === 'weekday'
+  )?.value;
+
+  const hour = Number(
+    parts.find(part => part.type === 'hour')?.value
+  );
+
+  const minute = Number(
+    parts.find(part => part.type === 'minute')?.value
+  );
 
   return weekday !== 'Sat' &&
     weekday !== 'Sun' &&
