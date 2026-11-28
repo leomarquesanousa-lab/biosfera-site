@@ -1,3 +1,4 @@
+import { uploadImage } from './upload';
 import { test, expect, type Page, type BrowserContext } from '@playwright/test';
 import { Pool } from 'pg';
 import { randomBytes, randomUUID, createHash } from 'node:crypto';
@@ -79,8 +80,7 @@ test('rascunho, publicação, upload, home, busca, SEO, sitemap, arquivo e agend
   await authenticated(context);
   await createNews(page,'Pesquisa Biosfera');
   const png = await sharp({create:{width:640,height:360,channels:3,background:'#447744'}}).png().toBuffer();
-  await page.getByLabel('Enviar imagem de capa',{exact:true}).setInputFiles({name:'capa.png',mimeType:'image/png',buffer:png});
-  await expect(page.locator('.upload-preview')).toBeVisible();
+  await uploadImage(page, 'Enviar imagem de capa', 'capa.png', png);
   await page.getByLabel('Texto alternativo *',{exact:true}).fill('Paisagem usada para teste editorial');
   await page.getByLabel('Crédito',{exact:true}).fill('Biosfera');
   await page.getByRole('button',{name:'Atualizar prévia',exact:true}).click();

@@ -40,7 +40,9 @@ npm run build
 npm run test:e2e
 ```
 
-E2E requer Edge, porta 3100 livre e `TEST_DATABASE_URL` de PostgreSQL **local** com permissão de criar banco. Pode ser configurada em `.env.test.local`, ignorado pelo Git. Os testes recusam usar Neon e criam/removem um banco temporário próprio.
+E2E requer Edge, porta 3100 livre, OpenSSL com suporte a `-addext` e `TEST_DATABASE_URL` de PostgreSQL **local** com permissão de criar banco. A URL pode ser configurada em `.env.test.local`, ignorado pelo Git. No Windows, o executor também detecta o OpenSSL do Git para Windows. Use `OPENSSL_BIN` para informar outro executável.
+
+O executor cria e remove um banco descartável e inicia um simulador de R2 em HTTPS no loopback. Os uploads de teste usam o simulador e suas credenciais de teste.
 
 Veja a [documentação técnica](docs/DOCUMENTACAO_TECNICA_PORTAL_BIOSFERA.md) para tabelas, permissões, uploads, SEO, testes e decisões. Sem deploy, DNS, migração do portal antigo ou alterações no site atual.
 

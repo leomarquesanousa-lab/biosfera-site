@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { Pool } from 'pg';
+import { createHash } from 'node:crypto';
 if (process.env.BIOSFERA_E2E !== '1') throw new Error('Execute npm run test:e2e para utilizar um banco isolado.');
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 test.afterAll(async () => { await pool.end(); });
@@ -21,12 +22,14 @@ test('login, sessão protegida, expiração, inativação e logout', async ({ pa
   await expect(page.getByRole('heading', { name: 'Olá, Owner de teste.' })).toBeVisible();
   const cookie = (await context.cookies()).find(c => c.name.includes('biosfera_session'))!;
   expect(Boolean(cookie?.httpOnly && cookie.secure && cookie.sameSite === 'Lax')).toBe(true);
-  const record = (await pool.query('SELECT token_hash FROM sessions LIMIT 1')).rows[0];
-  expect(Boolean(record && record.token_hash !== cookie.value && record.token_hash.length === 64)).toBe(true);
-  expect((await pool.query('SELECT last_login_at IS NOT NULL AS ok FROM users')).rows[0].ok).toBe(true);
+  const hash = createHash('sha256').update(cookie.value).digest('hex');
+  const record = (await pool.query('SELECT user_id FROM sessions WHERE token_hash=$1', [hash])).rows[0];
+  expect(record).toBeDefined();
+  expect((await pool.query('SELECT email,last_login_at IS NOT NULL AS ok FROM users WHERE id=$1', [record.user_id])).rows[0])
+    .toEqual({ email: process.env.ADMIN_INITIAL_OWNER_EMAIL, ok: true });
   await page.getByRole('button', { name: 'Sair da conta' }).click();
   await expect(page).toHaveURL(/\/admin\/login$/);
-  expect((await pool.query('SELECT count(*)::int AS count FROM sessions')).rows[0].count).toBe(0);
+  expect((await pool.query('SELECT 1 FROM sessions WHERE token_hash=$1', [hash])).rowCount).toBe(0);
   await context.addCookies([cookie]);
   await page.goto('/admin');
   await expect(page).toHaveURL(/\/admin\/login$/);
@@ -37,18 +40,23 @@ test('login, sessão protegida, expiração, inativação e logout', async ({ pa
   };
   await signIn();
   await expect(page).toHaveURL(/\/admin$/);
-  await pool.query("UPDATE sessions SET expires_at=now()-interval '1 second'");
+  const current = (await context.cookies()).find(c => c.name === cookie.name)!;
+  await pool.query("UPDATE sessions SET expires_at=now()-interval '1 second' WHERE token_hash=$1",
+    [createHash('sha256').update(current.value).digest('hex')]);
   await page.goto('/admin');
   await expect(page).toHaveURL(/\/admin\/login$/);
   await signIn();
   await expect(page).toHaveURL(/\/admin$/);
-  await pool.query('UPDATE users SET active=false');
-  await page.goto('/admin');
-  await expect(page).toHaveURL(/\/admin\/login$/);
-  await signIn();
-  await expect(page.locator('.form-error')).toContainText('E-mail ou senha inválidos');
-  await pool.query('UPDATE users SET active=true');
-  expect((await pool.query("SELECT count(*)::int AS count FROM audit_log WHERE action='auth.logout'")).rows[0].count).toBe(1);
+  await pool.query('UPDATE users SET active=false WHERE id=$1', [record.user_id]);
+  try {
+    await page.goto('/admin');
+    await expect(page).toHaveURL(/\/admin\/login$/);
+    await signIn();
+    await expect(page.locator('.form-error')).toContainText('E-mail ou senha inválidos');
+  } finally {
+    await pool.query('UPDATE users SET active=true WHERE id=$1', [record.user_id]);
+  }
+  expect((await pool.query("SELECT count(*)::int AS count FROM audit_log WHERE action='auth.logout' AND user_id=$1", [record.user_id])).rows[0].count).toBe(1);
 });
 test('limita tentativas e rejeita origem externa', async ({ page, request }) => {
   await page.goto('/admin/login');

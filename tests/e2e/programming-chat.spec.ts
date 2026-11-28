@@ -6,9 +6,9 @@ const pool=new Pool({connectionString:process.env.DATABASE_URL});
 test.afterAll(()=>pool.end());
 test.setTimeout(90000);
 async function auth(context:BrowserContext,role='OWNER'){
- let user=(await pool.query('SELECT id FROM users WHERE role=$1 LIMIT 1',[role])).rows[0];
- if(!user){user={id:randomUUID()};await pool.query('INSERT INTO users(id,name,email,password_hash,role) VALUES($1,$2,$3,$4,$5)',[user.id,'Equipe teste',`${role.toLowerCase()}@example.test`,'unused',role]);}
- const token=randomBytes(32).toString('hex');await pool.query("INSERT INTO sessions(id,user_id,token_hash,expires_at) VALUES($1,$2,$3,now()+interval '1 hour')",[randomUUID(),user.id,createHash('sha256').update(token).digest('hex')]);
+ const id=randomUUID();
+ await pool.query("INSERT INTO users(id,name,email,password_hash,role) VALUES($1,'Equipe teste',$2,'unused',$3)",[id,`${id}@example.test`,role]);
+ const token=randomBytes(32).toString('hex');await pool.query("INSERT INTO sessions(id,user_id,token_hash,expires_at) VALUES($1,$2,$3,now()+interval '1 hour')",[randomUUID(),id,createHash('sha256').update(token).digest('hex')]);
  await context.addCookies([{name:'__Host-biosfera_session',value:token,domain:'localhost',path:'/',secure:true,httpOnly:true,sameSite:'Lax'}]);
 }
 test('EDITOR cadastra, relaciona, edita grade, impede conflito e publica exceções',async({page,context})=>{
