@@ -5,7 +5,7 @@ import type Hls from 'hls.js';
 import type { LiveStream } from '@/server/services/live-streams';
 import { claimPlayback, onOtherPlayback } from '@/lib/live-playback';
 
-export function LiveVideo({ sources }: { sources: LiveStream[] }) {
+export function LiveVideo({ sources, home = false }: { sources: LiveStream[]; home?: boolean }) {
   const [id, setId] = useState((sources.find(source => source.enabled) ?? sources[0])?.id);
   const source = sources.find(item => item.id === id) ?? sources[0];
   const [open, setOpen] = useState(false);
@@ -166,8 +166,11 @@ export function LiveVideo({ sources }: { sources: LiveStream[] }) {
   }
 
   if (!source) return null;
+  const originalCamera = home && source.id === 'legacy-camera' && source.protocol === 'embed';
   return <section className="camera-panel live-video" id="camera-ao-vivo" aria-labelledby="camera-title">
-    <div className="panel-heading"><h2 id="camera-title">{source.name}</h2></div>
+    <div className="panel-heading"><h2 id="camera-title">{source.name}</h2>
+      {originalCamera && <span className="eyebrow">DIRETO DA BIOSFERA</span>}
+    </div>
     {sources.length > 1 && <label className="stream-picker">Fonte de vídeo
       <select value={source.id} onChange={event => { close(); setId(event.target.value); }}>
         {sources.map(item => <option key={item.id} value={item.id}>{item.name}{item.enabled ? '' : ' · indisponível'}</option>)}
@@ -184,7 +187,11 @@ export function LiveVideo({ sources }: { sources: LiveStream[] }) {
         onLoad={() => { clearTimeout(embedLoadTimer.current); setStatus(''); }}
         onError={() => { setOpen(false); setStatus('Player indisponível. Tente novamente.'); }} />}
       {!open && <div className="camera-poster">
-        <button type="button" className="button" disabled={!source.enabled} onClick={play}>Assistir ao vivo</button>
+        {originalCamera && <><div className="camera-lens" aria-hidden="true"><span>◎</span></div><p>Uma janela para a Biosfera.</p></>}
+        <button type="button" className="button" disabled={!source.enabled} onClick={play}>
+          {originalCamera && <span aria-hidden="true">▶ </span>}Assistir ao vivo
+        </button>
+        {originalCamera && <small>A transmissão começa quando você escolhe assistir.</small>}
         {!source.enabled && <p>Transmissão indisponível.</p>}
       </div>}
     </div>
