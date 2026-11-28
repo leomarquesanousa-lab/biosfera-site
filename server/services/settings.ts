@@ -1,4 +1,5 @@
 import 'server-only';
+import { cache } from 'react';
 import { getPool } from '@/lib/db/pool';
 import { whatsappNumber } from '@/lib/whatsapp.mjs';
 export const TV_REFERENCES = {
@@ -10,7 +11,7 @@ function safeStream(value?: string) {
   try { const url = new URL(value ?? ''); if (url.protocol === 'https:' && !url.username && !url.password) return url.href; } catch {}
   return undefined;
 }
-export async function getSettings() {
+export const getSettings = cache(async () => {
   let values: Record<string, string> = {};
   let databaseAvailable = false;
   if (process.env.DATABASE_URL) {
@@ -27,4 +28,4 @@ export async function getSettings() {
     databaseAvailable,
     whatsappNumber: whatsappNumber(values.WHATSAPP_NUMBER),
   };
-}
+});

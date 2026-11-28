@@ -2,12 +2,14 @@ import 'server-only';
 import { cache } from 'react';
 import { getPool } from '@/lib/db/pool';
 import { requireEditorial } from '@/lib/auth/editorial';
-import type { News, Taxonomy, TaxonomyKind } from '@/lib/editorial/types';
+import type { HomeArticle, News, Taxonomy, TaxonomyKind } from '@/lib/editorial/types';
 import { statuses, uuid } from '@/lib/editorial/validation';
+import { distributeEdition } from '@/lib/home-edition.mjs';
+import { homeEdition, type HomeSection } from '@/server/services/home-edition';
 
-const projection = `n.*, a.name AS author_name, a.bio AS author_bio, a.photo_url AS author_photo,
-  COALESCE((SELECT json_agg(json_build_object('id',c.id,'name',c.name,'slug',c.slug,'active',c.active) ORDER BY c.name)
+const categoriesProjection = `COALESCE((SELECT json_agg(json_build_object('id',c.id,'name',c.name,'slug',c.slug,'active',c.active) ORDER BY c.name)
     FROM news_categories nc JOIN categories c ON c.id=nc.category_id WHERE nc.news_id=n.id), '[]') AS categories`;
+const projection = `n.*, a.name AS author_name, a.bio AS author_bio, a.photo_url AS author_photo, ${categoriesProjection}`;
 export type NewsFilters = { q?: string; status?: string; category?: string; author?: string; page?: string; featured?: boolean; exclude?: string; limit?: number };
 export function queryValue(value: string | string[] | undefined) { return typeof value === 'string' ? value : ''; }
 export async function taxonomyList(kind: TaxonomyKind, publicOnly = false): Promise<Taxonomy[]> {
@@ -61,7 +63,32 @@ export async function sitemapNews() {
   return (await getPool().query<{ slug: string; updated_at: Date }>('SELECT slug,updated_at FROM public_news ORDER BY visible_at DESC,id LIMIT 49000')).rows;
 }
 export async function homeNews() {
-  const result=await getPool().query<News>(`SELECT ${projection} FROM public_news n JOIN authors a ON a.id=n.author_id
-    ORDER BY n.visible_at DESC,n.id LIMIT 13`);
-  return {lead:result.rows.slice(0,3),recent:result.rows.slice(3),renderedAt:Date.now()};
+  const { sections, saved } = await homeEdition();
+  const active = sections.filter(section => section.enabled);
+  const result = await getPool().query<HomeArticle>(`
+    WITH candidates AS (
+      (SELECT id FROM public_news ORDER BY visible_at DESC,id LIMIT 36)
+      UNION
+      SELECT n.id FROM unnest($1::text[]) AS section(slug)
+      JOIN categories c ON c.slug=section.slug AND c.active
+      CROSS JOIN LATERAL (
+        SELECT pn.id FROM news_categories nc JOIN public_news pn ON pn.id=nc.news_id
+        WHERE nc.category_id=c.id ORDER BY pn.visible_at DESC,pn.id LIMIT 36
+      ) n
+      UNION
+      SELECT id FROM public_news WHERE id=ANY($2::uuid[])
+    )
+    SELECT n.id,n.title,n.slug,n.cover_image,n.visible_at,${categoriesProjection}
+    FROM candidates JOIN public_news n USING(id) ORDER BY n.visible_at DESC,n.id`,
+  [active.filter(section => section.category).map(section => section.category), active.flatMap(section => section.pins.filter(Boolean))]);
+  const compose = (layout: HomeSection[]) => distributeEdition(layout, result.rows) as (HomeSection & { items: HomeArticle[] })[];
+  let blocks = compose(active);
+  if (!saved) {
+    const remaining = 30 - blocks.reduce((count, block) => count + block.items.length, 0);
+    if (remaining > 0) blocks = compose([...active, {
+      id: 'more', title: 'Do arquivo recente', category: '', position: 999, format: 'horizontal',
+      enabled: true, count: remaining, pins: [],
+    }]);
+  }
+  return { blocks, latest: result.rows.slice(0, 4), renderedAt: Date.now() };
 }

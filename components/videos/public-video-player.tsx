@@ -1,10 +1,12 @@
 'use client';
 
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
 } from 'react';
+import { claimPlayback, onOtherPlayback } from '@/lib/live-playback';
 
 type Props = {
   videoUrl: string;
@@ -161,6 +163,7 @@ export function PublicVideoPlayer({
       : null;
 
   async function openVideo() {
+    claimPlayback(videoRef);
     setOpen(true);
 
     try {
@@ -178,7 +181,7 @@ export function PublicVideoPlayer({
     }
   }
 
-  async function closeVideo() {
+  const closeVideo = useCallback(async () => {
     if (videoRef.current) {
       videoRef.current.pause();
     }
@@ -194,7 +197,7 @@ export function PublicVideoPlayer({
     } catch {
       // Nada a fazer.
     }
-  }
+  }, []);
 
   useEffect(() => {
     if (!open) {
@@ -215,14 +218,16 @@ export function PublicVideoPlayer({
       'keydown',
       onKeyDown,
     );
+    const unsubscribe = onOtherPlayback(videoRef, () => { void closeVideo(); });
 
     return () => {
+      unsubscribe();
       window.removeEventListener(
         'keydown',
         onKeyDown,
       );
     };
-  }, [open]);
+  }, [open, closeVideo]);
 
   useEffect(() => {
     if (

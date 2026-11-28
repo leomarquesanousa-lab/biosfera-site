@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 
+import { LiveVideo } from '@/components/home/live-video';
+import { liveStreams } from '@/server/services/live-streams';
 import { Broadcast } from '@/components/programming/broadcast';
 import { PublicVideoPlayer } from '@/components/videos/public-video-player';
 import { currentProgramming } from '@/server/services/programming';
@@ -172,7 +174,7 @@ async function VideosPage() {
 
             return (
               <article
-                key={video.id}
+                key={video.id} id={`video-${video.slug}`}
                 style={{
                   minWidth: 0,
                 }}
@@ -410,29 +412,11 @@ export default async function SectionPage({
   if (
     section === 'tv-ao-vivo'
   ) {
-    return (
-      <section className="section-placeholder">
-        <h1>
-          TV ao vivo
-        </h1>
-
-        <p>
-          Espaço reservado para a
-          futura integração da
-          transmissão de TV.
-        </p>
-
-        <span className="tag">
-          Conteúdo estrutural · Em
-          preparação
-        </span>
-
-        <Link href="/">
-          ← Voltar ao início
-        </Link>
-      </section>
-    );
+    const sources = (await liveStreams()).filter(stream => stream.visible && stream.kind === 'video');
+    return <section className="tv-live-page">
+      <h1>TV ao vivo</h1>
+      {sources.length > 0 ? <LiveVideo sources={sources} /> : <p>Nenhuma transmissão de vídeo disponível.</p>}
+    </section>;
   }
-
   notFound();
 }

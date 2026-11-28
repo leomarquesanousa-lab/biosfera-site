@@ -288,7 +288,7 @@ export async function videoById(
   return result.rows[0] ?? null;
 }
 
-export async function publishedVideos() {
+export async function publishedVideos(limit?: number) {
   const result =
     await getPool().query<VideoRecord>(
       `
@@ -318,8 +318,11 @@ export async function publishedVideos() {
         ORDER BY
           featured DESC,
           published_at DESC NULLS LAST,
-          created_at DESC
+          created_at DESC,
+          id
+        LIMIT $1
       `,
+      [limit ?? null],
     );
 
   return result.rows;

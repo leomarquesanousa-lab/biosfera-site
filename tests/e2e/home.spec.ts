@@ -1,6 +1,7 @@
 import { test,expect,type BrowserContext } from '@playwright/test';
 import { Pool } from 'pg';
 import { randomUUID,randomBytes,createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 if(process.env.BIOSFERA_E2E!=='1')throw new Error('Use npm run test:e2e.');
 const pool=new Pool({connectionString:process.env.DATABASE_URL});
 test.afterAll(()=>pool.end());
@@ -29,24 +30,24 @@ test('home: zero, uma, duas e mais notícias, destaque, cronologia, sem duplicar
   const first=await article('noticia-unica','PUBLISHED',false,3);
   await page.reload();
   await expect(page.locator('.home-latest .news-card')).toHaveCount(1);
-  await expect(page.locator('.home-latest .news-grid')).toHaveCount(1);
+  await expect(page.locator('.home-latest .edition-grid')).toHaveCount(1);
   await expect(page.getByText('Em breve, acompanhe aqui as notícias da Biosfera.',{exact:true})).toHaveCount(0);
   await article('noticia-recente','PUBLISHED');
   await article('destaque-antigo','PUBLISHED',true,10);
   await page.reload();
   await expect(page.locator('.home-latest .news-card')).toHaveCount(3);
-  await expect(page.locator('.home-latest .news-card h2')).toHaveText(['noticia-recente','noticia-unica','destaque-antigo']);
+  await expect(page.locator('.home-latest .news-card h3')).toHaveText(['noticia-recente','noticia-unica','destaque-antigo']);
   await expect(page.locator('.home-latest .news-card')).toHaveCount(3);
   await pool.query('UPDATE news SET featured=true WHERE id=$1',[first]);
   await page.reload();
-  await expect(page.locator('.home-latest .news-card h2')).toHaveText(['noticia-recente','noticia-unica','destaque-antigo']);
-  const titles=await page.locator('.portal-home .news-card h2').allTextContents();
+  await expect(page.locator('.home-latest .news-card h3')).toHaveText(['noticia-recente','noticia-unica','destaque-antigo']);
+  const titles=await page.locator('.portal-home .news-card h3').allTextContents();
   expect(new Set(titles).size).toBe(titles.length);
   for(const name of ['rascunho-oculto','arquivo-oculto','agendada-futura'])expect(titles).not.toContain(name);
   await pool.query("UPDATE news SET scheduled_at=now()-interval '1 minute' WHERE id=$1",[scheduled]);
   await page.reload();await expect(page.locator('.home-latest')).toContainText('agendada-futura');
   await page.setViewportSize({width:1440,height:1000});
-  for(const row of ['.broadcast-row','.community-row','.home-latest .news-grid']) {
+  for(const row of ['.broadcast-row','.community-row','.home-latest .edition-grid']) {
     const boxes=await page.locator(`${row}>*`).evaluateAll(elements=>elements.map(el=>({x:el.getBoundingClientRect().x,y:el.getBoundingClientRect().y})));
     expect(Math.abs(boxes[0].y-boxes[1].y)).toBeLessThan(2);expect(boxes[1].x).toBeGreaterThan(boxes[0].x);
   }
@@ -55,25 +56,26 @@ test('home: zero, uma, duas e mais notícias, destaque, cronologia, sem duplicar
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   const mobile=await page.locator('.broadcast-row>*').evaluateAll(elements=>elements.map(el=>el.getBoundingClientRect().y));expect(mobile[1]).toBeGreaterThan(mobile[0]);
   await page.screenshot({path:'test-results/home21-mobile.png',fullPage:true});
-  for(let i=0;i<14;i++)await article(`grade-adicional-${i}`,'PUBLISHED',false,20+i);
+  for(let i=0;i<34;i++)await article(`grade-adicional-${i}`,'PUBLISHED',false,20+i);
   await page.reload();
-  await expect(page.locator('.home-latest .news-card')).toHaveCount(3);
-  await expect(page.locator('.home-all-news .news-card')).toHaveCount(10);
+  await expect(page.locator('.home-latest .news-card')).toHaveCount(5);
+  await expect(page.locator('.home-all-news .news-card')).toHaveCount(8);
   const links=await page.locator('.portal-home .home-news-link').evaluateAll(els=>els.map(el=>el.getAttribute('href')));
-  expect(new Set(links).size).toBe(13);
+  expect(links.length).toBe(30);
+  expect(new Set(links).size).toBe(links.length);
   await expect(page.locator('.home-latest a[href="/noticias"]')).toHaveCount(0);
-  await expect(page.getByRole('link',{name:'Ver todas as notícias →'})).toHaveAttribute('href','/noticias');
-  for(const [width,columns] of [[1440,5],[768,3],[390,2],[320,2]]) {
+  await expect(page.getByRole('link',{name:'Ver todas as notícias', exact:true})).toHaveAttribute('href','/noticias');
+  for(const [width,columns] of [[1440,4],[768,4],[390,2],[320,2]]) {
     await page.setViewportSize({width,height:1000});
-    const grid=page.locator('.home-compact-news-grid');
+    const grid=page.locator('.home-all-news .edition-grid');
     expect(await grid.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(columns);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
     await page.screenshot({path:`test-results/home-news-grid-${width}.png`,fullPage:true});
   }
   await page.locator('.home-all-news .home-news-link').first().click();
-  await expect(page.locator('h1')).toContainText('destaque-antigo');
+  await expect(page.locator('h1')).toContainText('grade-adicional-1');
   await page.goto('/');
-  await page.getByRole('link',{name:'Ver todas as notícias →'}).click();
+  await page.getByRole('link',{name:'Ver todas as notícias', exact:true}).click();
   await expect(page).toHaveURL(/\/noticias$/);
 });
 test('câmera só carrega após clique e controles da home usam o mesmo áudio persistente',async({page})=>{
@@ -132,7 +134,7 @@ test('importador administrativo rejeita URL interna e não cria ou publica notí
   expect(Number((await pool.query('SELECT count(*) FROM news')).rows[0].count)).toBe(before);
 });
 
-test('cards uniformes com capas horizontal, quadrada, vertical e ausente',async({page})=>{
+test('manchete e cards secundários com capas horizontal, quadrada, vertical e ausente',async({page})=>{
  await pool.query("UPDATE news SET status='ARCHIVED'");
  const author=randomUUID();await pool.query("INSERT INTO authors(id,name,slug) VALUES($1,'Teste de proporções',$2)",[author,'proporcoes-'+author]);
  const shapes=[[1200,600],[600,600],[600,1200]];
@@ -150,11 +152,98 @@ test('cards uniformes com capas horizontal, quadrada, vertical e ausente',async(
   await expect(page.locator('.home-news-placeholder')).toHaveCount(1);
   const cards=await page.locator('.home-latest .home-news-card').evaluateAll(els=>els.map(el=>{
    const box=el.getBoundingClientRect(),media=el.querySelector('.home-news-media')!.getBoundingClientRect();
-   return {height:box.height,y:box.y,bottom:box.bottom,media:media.height,ratio:media.width/media.height,title:el.querySelector('h2')!.getBoundingClientRect().y-box.y,date:el.querySelector('small')!.getBoundingClientRect().bottom-box.y};
+   return {width:box.width,media:media.height,ratio:media.width/media.height};
   }));
-  for(const c of cards){expect(c.ratio).toBeCloseTo(16/9,2);expect(Math.abs(c.height-cards[0].height)).toBeLessThan(2);expect(Math.abs(c.title-cards[0].title)).toBeLessThan(2);expect(Math.abs(c.date-cards[0].date)).toBeLessThan(2);}
-  if(width===1440)for(const c of cards.slice(0,3))expect(c.bottom).toBeCloseTo(cards[0].bottom,0);
+  for(const c of cards) expect(c.ratio).toBeCloseTo(16/9,2);
+  expect(cards[0].width).toBeGreaterThan(cards[1].width);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await page.screenshot({path:'test-results/news-uniform-'+width+'.png',fullPage:true});
  }
+});
+
+test('painel ordena blocos, fixa matérias e preenche as demais posições', async ({ page, context }) => {
+  await auth(context);
+  const author = randomUUID();
+  const rows = Array.from({ length: 4 }, () => {
+    const id = randomUUID();
+    return { id, slug: `edicao-${id}` };
+  });
+  await pool.query("INSERT INTO authors(id,name,slug) VALUES($1,'Equipe de edição',$2)", [author, `edicao-${author}`]);
+  for (const [index, article] of rows.entries()) {
+    await pool.query(`INSERT INTO news(id,title,slug,body,author_id,status,published_at)
+      VALUES($1,$2,$2,'Edição de teste',$3,'PUBLISHED',now()-$4*interval '1 minute')`, [article.id, article.slug, author, index]);
+  }
+  try {
+    await page.goto('/admin/homepage');
+    await page.getByLabel('Manchete principal').selectOption(rows[3].id);
+    await page.getByLabel('Manchete secundária 2').selectOption(rows[2].id);
+    await page.locator('[name="headlines-count"]').fill('3');
+    await page.getByText('Mais notícias', { exact: true }).click();
+    await page.locator('[name="latest-position"]').fill('5');
+    await page.locator('[name="latest-count"]').fill('1');
+    await page.locator('[name="latest-format"]').selectOption('horizontal');
+    for (const input of await page.locator('input[name^="category-"][name$="-enabled"]').all()) {
+      if (!(await input.isChecked())) continue;
+      await input.locator('xpath=ancestor::details/summary').click();
+      await input.uncheck();
+    }
+    await page.getByRole('button', { name: 'Salvar edição' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Edição salva' })).toBeVisible();
+    await page.goto('/');
+    await expect(page.locator('.edition-block').first()).toHaveClass(/home-all-news/);
+    const links = page.locator('.portal-home .home-news-link');
+    await expect(links).toHaveCount(4);
+    await expect(links.nth(1)).toHaveAttribute('href', `/noticias/${rows[3].slug}`);
+    await expect(links.nth(3)).toHaveAttribute('href', `/noticias/${rows[2].slug}`);
+    expect(new Set(await links.evaluateAll(items => items.map(item => item.getAttribute('href')))).size).toBe(4);
+  } finally {
+    await pool.query("DELETE FROM settings WHERE key='HOME_EDITION'");
+    await pool.query('DELETE FROM news WHERE author_id=$1', [author]);
+    await pool.query('DELETE FROM authors WHERE id=$1', [author]);
+  }
+});
+
+test('painel cadastra HLS, carrega sob demanda e fecha o vídeo ao iniciar o rádio', async ({ page, context }) => {
+  await auth(context);
+  const playlist = 'https://stream.example.test/biosfera/live.m3u8';
+  const radio = 'https://stream.example.test/biosfera/radio';
+  const segment = await readFile('tests/fixtures/live-segment.bin');
+  let manifests = 0;
+  let radioRequests = 0;
+  await page.route(playlist, route => {
+    manifests++;
+    return route.fulfill({
+      headers: { 'access-control-allow-origin': '*', 'content-type': 'application/vnd.apple.mpegurl' },
+      body: '#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n#EXTINF:4.000,\nsegment.ts\n#EXT-X-ENDLIST\n',
+    });
+  });
+  await page.route('https://stream.example.test/biosfera/segment.ts', route => route.fulfill({
+    headers: { 'access-control-allow-origin': '*', 'content-type': 'video/mp2t' }, body: segment,
+  }));
+  await page.route(radio, route => { radioRequests++; return route.abort(); });
+  await pool.query(`INSERT INTO live_streams(id,name,kind,protocol,public_url,position,visible,enabled)
+    VALUES($1,'Rádio de teste','audio','audio',$2,50,true,true)`, [randomUUID(), radio]);
+  try {
+    await page.goto('/admin/transmissoes');
+    await page.locator('summary').getByText('Adicionar transmissão', { exact: true }).click();
+    await page.locator('details[open]').getByLabel('Nome', { exact: true }).fill('TV de teste');
+    await page.locator('details[open]').getByLabel('Tipo e formato').selectOption('hls');
+    await page.locator('details[open]').getByLabel('URL pública HTTPS').fill(playlist);
+    await page.getByRole('button', { name: 'Adicionar transmissão' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Transmissão salva' })).toBeVisible();
+    await page.goto('/');
+    await page.getByLabel('Fonte de vídeo').selectOption({ label: 'TV de teste' });
+    await page.locator('.home-radio').getByLabel('Fonte de áudio').selectOption({ label: 'Rádio de teste' });
+    expect(manifests).toBe(0);
+    expect(radioRequests).toBe(0);
+    await page.getByRole('button', { name: 'Assistir ao vivo' }).click();
+    await expect(page.locator('.live-video').getByRole('status')).toHaveText('Você está assistindo ao vivo.');
+    expect(manifests).toBe(1);
+    await page.getByRole('button', { name: 'Iniciar transmissão', exact: true }).click();
+    await expect.poll(() => radioRequests).toBeGreaterThan(0);
+    await expect(page.locator('.live-video video')).toBeHidden();
+    await expect(page.locator('.live-video video')).not.toHaveAttribute('src', /.+/);
+  } finally {
+    await pool.query('DELETE FROM live_streams WHERE public_url=ANY($1::text[])', [[playlist, radio]]);
+  }
 });

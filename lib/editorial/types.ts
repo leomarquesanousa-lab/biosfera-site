@@ -10,3 +10,4 @@ export type News = {
   created_at: Date; updated_at: Date; version: number; categories: Taxonomy[];
   source_name: string; source_url: string;
 };
+export type HomeArticle = Pick<News, 'id' | 'title' | 'slug' | 'cover_image' | 'visible_at' | 'categories'>;

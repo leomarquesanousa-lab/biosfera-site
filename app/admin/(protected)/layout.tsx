@@ -23,6 +23,8 @@ export default async function AdminLayout({
         </Link>
 
         <nav aria-label="Painel">
+          <Link href="/admin/homepage">Edição da homepage</Link>
+          {user.role !== 'EDITOR' && <Link href="/admin/transmissoes">Transmissões</Link>}
           <Link href="/admin">
             Dashboard
           </Link>
