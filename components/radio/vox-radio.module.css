@@ -1,3 +1,11 @@
+.station { scroll-margin-top: 6rem; }
+.station + .station {
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--white-line);
+}
+.station h3 { margin: 0 0 var(--space-3); }
+
 .dock {
   position: fixed;
   inset: auto 0 0;

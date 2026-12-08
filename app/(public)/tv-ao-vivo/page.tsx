@@ -28,6 +28,9 @@ export default async function TvPage() {
   return <section className={styles.page} aria-labelledby="tv-title">
     <h1 id="tv-title">TV Biosfera</h1>
     <p className="public-page-intro">Acompanhe nossa programação em vídeo ao vivo.</p>
-    <LiveVideo sources={[officialSource, ...alternatives]} />
+    <div className={styles.players}>
+      <LiveVideo sources={[officialSource]} sectionId="tv-voxhd" />
+      {alternatives.length > 0 && <LiveVideo sources={alternatives} />}
+    </div>
   </section>;
 }

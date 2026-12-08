@@ -108,7 +108,7 @@ export function RadioProvider({ sources, children, initialProgramming }: { sourc
     {!voxOpen && sources.length > 0 && <RadioPlayer />}
     {voxOpen && <section className={styles.dock} aria-label="Player Rádio Biosfera">
       <div className={styles.toolbar}>
-        <strong>Rádio Biosfera</strong>
+        <strong>Rádio Biosfera · VoxHD</strong>
         <button type="button" aria-expanded={!minimized} aria-controls="vox-radio-controls" onClick={() => setMinimized(!minimized)}>
           {minimized ? 'Expandir' : 'Minimizar'}
         </button>
@@ -155,11 +155,17 @@ export function HomeRadio({siteName,nowPlaying}:{siteName:string;nowPlaying?:{na
   const {status,volume,toggle,changeVolume,source}=useRadio();
   const active=status==='playing'||status==='loading';
   return <section className="home-radio" aria-labelledby="radio-title" id="radio-ao-vivo"><div className="panel-heading"><h2 id="radio-title">Rádio Biosfera</h2>{status === 'playing' && <LiveBadge/>}</div>
-    <p>Ouça nossa programação ao vivo, de onde estiver.</p>
-    <button type="button" className="listen-button" onClick={open}>OUÇA AGORA</button>
+    <div className={styles.station} id="radio-voxhd">
+      <h3>Rádio Biosfera · VoxHD</h3>
+      <p>Ouça nossa programação ao vivo, de onde estiver.</p>
+      <button type="button" className="listen-button" onClick={open}>OUÇA AGORA</button>
+    </div>
+    <div className={styles.station} id="radio-original">
+      <h3>Rádio Biosfera · Transmissão original</h3>
     <div className="radio-feature"><RadioWave playing={status==='playing'}/>
       <div><p className="radio-tagline">A sua companhia, em qualquer lugar.</p></div></div>
     {nowPlaying&&<div className="now-playing"><small>NO AR AGORA</small><strong>{nowPlaying.name}</strong><span>{nowPlaying.presenters}</span></div>}<p className="radio-station">{siteName}</p><div className="home-radio-controls"><button type="button" className="listen-button" disabled={!source?.enabled} aria-label={active?'Pausar transmissão':'Iniciar transmissão'} onClick={toggle}><span aria-hidden="true">{active?'Ⅱ':'▶'}</span>{active?'Pausar':'Ouvir agora'}</button><label>Volume<input aria-label="Volume da transmissão" type="range" min="0" max="1" step="0.01" value={volume} onChange={event=>changeVolume(Number(event.target.value))}/></label></div>
     <RadioSourcePicker/><p className="home-radio-status" aria-live="polite">{source?.enabled ? labels[status] : 'Transmissão indisponível.'}</p>
+    </div>
   </section>;
 }

@@ -83,9 +83,12 @@ test('VoxHD carrega por clique, mantém a rádio entre páginas e alterna os pla
     route.fulfill({ contentType: 'text/html', body: '<button>Reproduzir rádio</button>' }));
   await page.route('https://playerv.voxtvhd.com.br/video/biosfera/**', route =>
     route.fulfill({ contentType: 'text/html', body: '<button>Reproduzir TV</button>' }));
+  await page.route('https://playerv.tvr.ovh/**', route =>
+    route.fulfill({ contentType: 'text/html', body: '<button>Reproduzir câmera original</button>' }));
 
   const radio = page.locator('iframe[title="Rádio Biosfera — player VoxHD"]');
   const tv = page.locator('iframe[title="Player da TV Biosfera"]');
+  const camera = page.locator('#camera-ao-vivo');
   await page.goto('/');
   await page.getByRole('button', { name: 'Recusar', exact: true }).click();
   await expect(radio).toHaveCount(0);
@@ -98,6 +101,8 @@ test('VoxHD carrega por clique, mantém a rádio entre páginas e alterna os pla
   await page.getByRole('button', { name: 'Expandir' }).click();
   await page.getByRole('link', { name: 'ASSISTA AGORA' }).click();
   await expect(page).toHaveURL(/\/tv-ao-vivo$/);
+  await expect(page.locator('#tv-voxhd')).toBeVisible();
+  await expect(camera.getByRole('heading', { name: 'Câmera ao vivo' })).toBeVisible();
   await expect(radio).toHaveAttribute('data-persistence', 'original');
   await expect(tv).toHaveCount(0);
 
@@ -115,8 +120,11 @@ test('VoxHD carrega por clique, mantém a rádio entre páginas e alterna os pla
   await page.getByRole('button', { name: 'Recarregar player' }).click();
   await expect(tv).toBeVisible();
   await expect(tv).not.toHaveAttribute('data-persistence', 'before-reload');
-  await page.getByRole('button', { name: 'Ouça ao vivo' }).click();
+  await camera.getByRole('button', { name: 'Assistir ao vivo', exact: true }).click();
   await expect(tv).toHaveCount(0);
+  await expect(camera.locator('iframe')).toHaveAttribute('src', 'https://playerv.tvr.ovh/video-premium/video36282/true/false/');
+  await page.getByRole('button', { name: 'Ouça ao vivo' }).click();
+  await expect(camera.locator('iframe')).toHaveCount(0);
   await expect(radio).toBeVisible();
 });
 test('câmera só carrega após clique e controles da home usam o mesmo áudio persistente',async({page})=>{

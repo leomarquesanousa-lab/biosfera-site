@@ -6,10 +6,15 @@ import type { LiveStream } from '@/server/services/live-streams';
 import { claimPlayback, onOtherPlayback } from '@/lib/live-playback';
 import { voxTvPlayer } from '@/lib/vox-streams';
 
-export function LiveVideo({ sources, home = false }: { sources: LiveStream[]; home?: boolean }) {
+export function LiveVideo({ sources, home = false, sectionId = 'camera-ao-vivo' }: {
+  sources: LiveStream[];
+  home?: boolean;
+  sectionId?: string;
+}) {
   const [id, setId] = useState((sources.find(source => source.enabled) ?? sources[0])?.id);
   const source = sources.find(item => item.id === id) ?? sources[0];
   const officialPlayer = source?.public_url === voxTvPlayer;
+  const legacyCamera = source?.id === 'legacy-camera';
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState('');
   const [embedVersion, setEmbedVersion] = useState(0);
@@ -177,9 +182,10 @@ export function LiveVideo({ sources, home = false }: { sources: LiveStream[]; ho
   }
 
   if (!source) return null;
-  const originalCamera = home && source.id === 'legacy-camera' && source.protocol === 'embed';
-  return <section className="camera-panel live-video" id="camera-ao-vivo" aria-labelledby="camera-title">
-    <div className="panel-heading"><h2 id="camera-title">{source.name}</h2>
+  const originalCamera = home && legacyCamera && source.protocol === 'embed';
+  const titleId = `${sectionId}-title`;
+  return <section className="camera-panel live-video" id={sectionId} aria-labelledby={titleId}>
+    <div className="panel-heading"><h2 id={titleId}>{source.name}</h2>
       {originalCamera && <span className="eyebrow">DIRETO DA BIOSFERA</span>}
     </div>
     {sources.length > 1 && <label className="stream-picker">Fonte de vídeo
@@ -193,8 +199,8 @@ export function LiveVideo({ sources, home = false }: { sources: LiveStream[]; ho
         onPause={() => controller.current?.pause()} onStalled={() => controller.current?.wait()}
         onError={() => controller.current?.fail()} onEnded={() => controller.current?.fail()} />}
       {open && source.protocol === 'embed' && <iframe key={embedVersion} src={source.public_url} title={source.name}
-        allow={officialPlayer ? 'fullscreen; autoplay' : 'fullscreen'} allowFullScreen referrerPolicy="no-referrer"
-        sandbox={officialPlayer || source.id === 'legacy-camera' ? 'allow-scripts allow-same-origin' : 'allow-scripts'}
+        allow={officialPlayer || legacyCamera ? 'fullscreen; autoplay' : 'fullscreen'} allowFullScreen referrerPolicy="no-referrer"
+        sandbox={officialPlayer || legacyCamera ? 'allow-scripts allow-same-origin' : 'allow-scripts'}
         onLoad={() => { clearTimeout(embedLoadTimer.current); setStatus(''); }}
         onError={() => { setOpen(false); setStatus('Player indisponível. Tente novamente.'); }} />}
       {!open && <div className="camera-poster">
@@ -208,7 +214,7 @@ export function LiveVideo({ sources, home = false }: { sources: LiveStream[]; ho
     </div>
     {status && <p role="status">{status}</p>}
     {open && <div className="camera-help"><button type="button" className="text-button" onClick={close}>Fechar transmissão</button>
-      {officialPlayer && <button type="button" className="text-button" onClick={openFullscreen}>Tela cheia</button>}
+      {(officialPlayer || legacyCamera) && <button type="button" className="text-button" onClick={openFullscreen}>Tela cheia</button>}
       {source.protocol === 'embed' && <button type="button" className="text-button" onClick={() => {
         setStatus('Recarregando o player…');
         setEmbedVersion(version => version + 1);

@@ -3,5 +3,7 @@
   margin-inline: auto;
 }
 
+.players { display: grid; gap: var(--space-6); }
+.players > section { min-width: 0; scroll-margin-top: 6rem; }
 .page :global(.camera-frame) { aspect-ratio: 16 / 9; }
 .page :global(.camera-help) { flex-wrap: wrap; }

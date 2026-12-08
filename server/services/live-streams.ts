@@ -2,7 +2,7 @@ import 'server-only';
 import { cache } from 'react';
 import { getPool } from '@/lib/db/pool';
 import { publicStreamUrl } from '@/lib/live-streams.mjs';
-import { getSettings, TV_REFERENCES } from './settings';
+import { getSettings } from './settings';
 
 export type LiveStream = {
   id: string;
@@ -29,9 +29,6 @@ export const liveStreams = cache(async (): Promise<LiveStream[]> => {
     ['legacy-radio', { ...defaults, id: 'legacy-radio', name: 'Biosfera Rádio', kind: 'audio', protocol: 'audio', public_url: settings.radioStreamUrl, position: 10 }],
     ['legacy-camera', { ...defaults, id: 'legacy-camera', name: 'Câmera ao vivo', kind: 'video', protocol: 'embed', public_url: settings.liveCameraEmbedUrl, position: 20 }],
   ]);
-  if (settings.liveCameraEmbedUrl === TV_REFERENCES.embed) {
-    sources.set('legacy-hls', { ...defaults, id: 'legacy-hls', name: 'Biosfera TV', kind: 'video', protocol: 'hls', public_url: TV_REFERENCES.hls, position: 25 });
-  }
   const voxAudio = publicStreamUrl(process.env.VOX_AUDIO_PUBLIC_URL);
   const voxVideo = publicStreamUrl(process.env.VOX_VIDEO_PUBLIC_URL);
   if (voxAudio) sources.set('vox-radio', { ...defaults, id: 'vox-radio', name: 'Biosfera Rádio · VoxHD', kind: 'audio', protocol: 'audio', public_url: voxAudio, position: 30 });

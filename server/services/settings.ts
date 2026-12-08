@@ -4,7 +4,6 @@ import { getPool } from '@/lib/db/pool';
 import { whatsappNumber } from '@/lib/whatsapp.mjs';
 export const TV_REFERENCES = {
   embed: 'https://playerv.tvr.ovh/video-premium/video36282/true/false/',
-  hls: 'https://s1.tvr.ovh/video36282/video36282/playlist.m3u8',
 };
 const DEFAULT_STREAM = 'https://s1.dvr.ovh:6696/stream';
 function safeStream(value?: string) {
