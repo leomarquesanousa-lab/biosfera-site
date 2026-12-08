@@ -78,6 +78,47 @@ test('home: zero, uma, duas e mais notícias, destaque, cronologia, sem duplicar
   await page.getByRole('link',{name:'Ver todas as notícias', exact:true}).click();
   await expect(page).toHaveURL(/\/noticias$/);
 });
+test('VoxHD carrega por clique, mantém a rádio entre páginas e alterna os players', async ({ page }) => {
+  await page.route('https://player.voxhd.com.br/player-topo-8/6912', route =>
+    route.fulfill({ contentType: 'text/html', body: '<button>Reproduzir rádio</button>' }));
+  await page.route('https://playerv.voxtvhd.com.br/video/biosfera/**', route =>
+    route.fulfill({ contentType: 'text/html', body: '<button>Reproduzir TV</button>' }));
+
+  const radio = page.locator('iframe[title="Rádio Biosfera — player VoxHD"]');
+  const tv = page.locator('iframe[title="Player da TV Biosfera"]');
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Recusar', exact: true }).click();
+  await expect(radio).toHaveCount(0);
+  await page.getByRole('button', { name: 'OUÇA AGORA' }).click();
+  await expect(radio).toBeVisible();
+  await radio.evaluate(frame => frame.dataset.persistence = 'original');
+  await page.getByRole('button', { name: 'Minimizar' }).click();
+  await expect(radio).toBeHidden();
+  await expect(radio).toHaveCount(1);
+  await page.getByRole('button', { name: 'Expandir' }).click();
+  await page.getByRole('link', { name: 'ASSISTA AGORA' }).click();
+  await expect(page).toHaveURL(/\/tv-ao-vivo$/);
+  await expect(radio).toHaveAttribute('data-persistence', 'original');
+  await expect(tv).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'ASSISTA AO VIVO' }).click();
+  await expect(radio).toHaveCount(0);
+  await expect(tv).toHaveAttribute('allowfullscreen', '');
+  await page.getByRole('button', { name: 'Tela cheia', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement?.classList.contains('camera-frame'))).toBe(true);
+  await page.evaluate(() => document.exitFullscreen());
+  const status = page.locator('.live-video').getByRole('status');
+  await expect(status).toHaveCount(0);
+  await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+  await expect(status).toContainText('Conexão interrompida');
+  await tv.evaluate(frame => frame.dataset.persistence = 'before-reload');
+  await page.getByRole('button', { name: 'Recarregar player' }).click();
+  await expect(tv).toBeVisible();
+  await expect(tv).not.toHaveAttribute('data-persistence', 'before-reload');
+  await page.getByRole('button', { name: 'Ouça ao vivo' }).click();
+  await expect(tv).toHaveCount(0);
+  await expect(radio).toBeVisible();
+});
 test('câmera só carrega após clique e controles da home usam o mesmo áudio persistente',async({page})=>{
   let cameraRequests=0;
   await page.route('https://playerv.tvr.ovh/**',route=>{cameraRequests++;return route.fulfill({contentType:'text/html',body:'<p>Player de teste</p>'});});

@@ -44,7 +44,7 @@ export default async function Home() {
       </div>
       <nav className="home-live-links" aria-label="Transmissões ao vivo">
         <Link href="#radio-ao-vivo">Rádio ao vivo</Link>
-        <Link href={videoSources.length > 0 ? '#camera-ao-vivo' : '/tv-ao-vivo'}>TV ao vivo</Link>
+        <Link href="/tv-ao-vivo">TV ao vivo</Link>
         <Link href="/programacao">Programação</Link>
       </nav>
     </header>
@@ -53,6 +53,11 @@ export default async function Home() {
       <LatestNews headlines={news.latest.map(({ id, slug, title }) => ({ id, slug, title }))} />
     </div>
     <Broadcast siteName={settings.siteName} initial={programming} />
+    <section className="home-radio" aria-labelledby="home-tv-title">
+      <div className="panel-heading"><h2 id="home-tv-title">TV Biosfera</h2></div>
+      <p>Acompanhe nossa programação em vídeo ao vivo.</p>
+      <Link className="button" href="/tv-ao-vivo">ASSISTA AGORA</Link>
+    </section>
     <div className="home-banner-area">
       <BannerRotation />
       <aside className="home-ad-placeholder" aria-label="Espaço reservado para publicidade">

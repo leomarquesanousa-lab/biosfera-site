@@ -5,11 +5,26 @@ import { LiveBadge } from '@/components/live-badge';
 import type { Slot } from '@/server/services/programming';
 import type { LiveStream } from '@/server/services/live-streams';
 import { claimPlayback, onOtherPlayback } from '@/lib/live-playback';
+import { voxRadioPlayer } from '@/lib/vox-streams';
+import styles from './vox-radio.module.css';
 export type RadioProgramming={current:Slot|null;next:Slot[]};
 type Status = 'paused' | 'loading' | 'playing' | 'error';
 const labels = { paused: 'Pronta para ouvir', loading: 'Conectando à rádio…', playing: 'Você está ouvindo ao vivo', error: 'Não foi possível conectar. Tente novamente.' };
 const RadioContext=createContext<{status:Status;volume:number;toggle:()=>void;changeVolume:(value:number)=>void;programming:RadioProgramming;sources:LiveStream[];source:LiveStream|undefined;select:(id:string)=>void}|null>(null);
+const OpenVoxRadio = createContext<() => void>(() => {});
+
 export function RadioProvider({ sources, children, initialProgramming }: { sources: LiveStream[]; children:React.ReactNode; initialProgramming:RadioProgramming }) {
+  const voxOwner = useRef({});
+  const [voxOpen, setVoxOpen] = useState(false);
+  const [minimized, setMinimized] = useState(false);
+  useEffect(() => onOtherPlayback(voxOwner.current, () => setVoxOpen(false)), []);
+
+  function openVoxRadio() {
+    claimPlayback(voxOwner.current);
+    setVoxOpen(true);
+    setMinimized(false);
+  }
+
   const audio = useRef<HTMLAudioElement>(null);
   const wanted = useRef(false);
   const retries = useRef(0);
@@ -87,9 +102,22 @@ export function RadioProvider({ sources, children, initialProgramming }: { sourc
     setStatus('paused');
   }
   function changeVolume(value:number) { setVolume(value);if(audio.current)audio.current.volume=value; }
-  return <RadioContext.Provider value={{status,volume,toggle,changeVolume,programming,sources,source,select}}>{children}
+  return <RadioContext.Provider value={{status,volume,toggle,changeVolume,programming,sources,source,select}}>
+    <OpenVoxRadio.Provider value={openVoxRadio}>{children}</OpenVoxRadio.Provider>
     <audio ref={audio} preload="none" onPlaying={() => { if (!wanted.current) return; clearTimers(); setStatus('playing'); }} onError={failed} onEnded={failed} onWaiting={() => { if (wanted.current) { setStatus('loading'); if (!watchdog.current) watchdog.current = setTimeout(failed, 15000); } }} />
-    {sources.length > 0 && <RadioPlayer />}
+    {!voxOpen && sources.length > 0 && <RadioPlayer />}
+    {voxOpen && <section className={styles.dock} aria-label="Player Rádio Biosfera">
+      <div className={styles.toolbar}>
+        <strong>Rádio Biosfera</strong>
+        <button type="button" aria-expanded={!minimized} aria-controls="vox-radio-controls" onClick={() => setMinimized(!minimized)}>
+          {minimized ? 'Expandir' : 'Minimizar'}
+        </button>
+        <button type="button" aria-label="Fechar player Rádio Biosfera" onClick={() => setVoxOpen(false)}>Fechar</button>
+      </div>
+      <div id="vox-radio-controls" hidden={minimized}>
+        <iframe src={voxRadioPlayer} title="Rádio Biosfera — player VoxHD" height={112} allow="autoplay 'none'" />
+      </div>
+    </section>}
   </RadioContext.Provider>;
 }
 function useRadio() {
@@ -107,23 +135,28 @@ function RadioSourcePicker() {
   </label>;
 }
 export function useRadioProgramming(){return useRadio().programming;}
-export function HeaderListen(){const {status,toggle,source}=useRadio();const active=status==='playing'||status==='loading';return <button type="button" className="header-listen" disabled={!source?.enabled} onClick={toggle} aria-label={active?'Pausar ao vivo':'Ouça ao vivo'}><span aria-hidden="true">{active?'Ⅱ':'▶'}</span><span>{active?'Pausar':'Ouça ao vivo'}</span></button>;}
+export function HeaderListen() {
+  const open = useContext(OpenVoxRadio);
+  return <button type="button" className="header-listen" onClick={open}><span aria-hidden="true">▶</span><span>Ouça ao vivo</span></button>;
+}
 function RadioPlayer() {
   const {status,volume,toggle,changeVolume,programming,source}=useRadio();
   const current=programming.current;
   const description=current?[current.title||current.program?.name,current.program?.presenters.map(p=>p.name).join(' · ')].filter(Boolean).join(' / '):'Sua companhia, em qualquer lugar.';
   return <section className="radio-player" aria-label="Player da rádio">
-    <div className="radio-identity"><LiveBadge/><div><strong>{source?.name}</strong><span title={description}>{description}</span></div></div><RadioWave playing={status==='playing'} compact/><RadioSourcePicker/>
+    <div className="radio-identity">{status === 'playing' && <LiveBadge/>}<div><strong>{source?.name}</strong><span title={description}>{description}</span></div></div><RadioWave playing={status==='playing'} compact/><RadioSourcePicker/>
     <button type="button" className="play-button" disabled={!source?.enabled} onClick={toggle} aria-label={status === 'playing' || status === 'loading' ? 'Pausar rádio' : 'Ouvir rádio'}>{status === 'playing' || status === 'loading' ? 'Ⅱ' : '▶'}</button>
     <span className="player-status" role="status">{source?.enabled ? labels[status] : 'Transmissão indisponível.'}</span>
     <label className="volume">Volume<input aria-label="Volume" type="range" min="0" max="1" step="0.01" value={volume} onChange={event => changeVolume(Number(event.target.value))} /></label>
-    <LiveBadge/>
   </section>;
 }
 export function HomeRadio({siteName,nowPlaying}:{siteName:string;nowPlaying?:{name:string;presenters:string}}) {
+  const open = useContext(OpenVoxRadio);
   const {status,volume,toggle,changeVolume,source}=useRadio();
   const active=status==='playing'||status==='loading';
-  return <section className="home-radio" aria-labelledby="radio-title" id="radio-ao-vivo"><div className="panel-heading"><h2 id="radio-title">Rádio ao vivo</h2><LiveBadge/></div>
+  return <section className="home-radio" aria-labelledby="radio-title" id="radio-ao-vivo"><div className="panel-heading"><h2 id="radio-title">Rádio Biosfera</h2>{status === 'playing' && <LiveBadge/>}</div>
+    <p>Ouça nossa programação ao vivo, de onde estiver.</p>
+    <button type="button" className="listen-button" onClick={open}>OUÇA AGORA</button>
     <div className="radio-feature"><RadioWave playing={status==='playing'}/>
       <div><p className="radio-tagline">A sua companhia, em qualquer lugar.</p></div></div>
     {nowPlaying&&<div className="now-playing"><small>NO AR AGORA</small><strong>{nowPlaying.name}</strong><span>{nowPlaying.presenters}</span></div>}<p className="radio-station">{siteName}</p><div className="home-radio-controls"><button type="button" className="listen-button" disabled={!source?.enabled} aria-label={active?'Pausar transmissão':'Iniciar transmissão'} onClick={toggle}><span aria-hidden="true">{active?'Ⅱ':'▶'}</span>{active?'Pausar':'Ouvir agora'}</button><label>Volume<input aria-label="Volume da transmissão" type="range" min="0" max="1" step="0.01" value={volume} onChange={event=>changeVolume(Number(event.target.value))}/></label></div>

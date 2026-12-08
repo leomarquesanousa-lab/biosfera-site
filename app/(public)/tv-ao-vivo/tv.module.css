@@ -1,0 +1,7 @@
+.page {
+  max-width: 960px;
+  margin-inline: auto;
+}
+
+.page :global(.camera-frame) { aspect-ratio: 16 / 9; }
+.page :global(.camera-help) { flex-wrap: wrap; }

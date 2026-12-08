@@ -10,7 +10,8 @@ import { HeaderListen } from '@/components/radio/radio-player';
 const menu = [
   ['/', 'Início'],
   ['/noticias', 'Notícias'],
-  ['/radio', 'Rádio'],
+  ['/radio', 'Rádio ao vivo'],
+  ['/tv-ao-vivo', 'TV ao vivo'],
   ['/programacao', 'Programação'],
   ['/videos', 'Vídeos'],
   ['/contato', 'Contato'],

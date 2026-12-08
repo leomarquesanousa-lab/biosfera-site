@@ -12,6 +12,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     '',
     'noticias',
     'radio',
+    'tv-ao-vivo',
     'programacao',
     'programas',
     'apresentadores',

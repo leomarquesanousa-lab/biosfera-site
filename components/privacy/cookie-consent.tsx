@@ -448,13 +448,17 @@ export function CookieConsent() {
         .cookie-layer {
           position: fixed;
           right: 22px;
-          bottom: 22px;
+          bottom: calc(22px + var(--vox-radio-dock-offset, 0px));
           z-index: 10000;
           width: min(
             410px,
             calc(100vw - 28px)
           );
           pointer-events: none;
+        }
+
+        .cookie-layer:has(.is-customizing) {
+          --vox-radio-dock-offset: 0px;
         }
 
         .cookie-card {
@@ -914,7 +918,7 @@ export function CookieConsent() {
         ) {
           .cookie-layer {
             right: 12px;
-            bottom: 12px;
+            bottom: calc(12px + var(--vox-radio-dock-offset, 0px));
             left: 12px;
             width: auto;
           }

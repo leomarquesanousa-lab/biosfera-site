@@ -4,14 +4,17 @@ import { useEffect, useRef, useState } from 'react';
 import type Hls from 'hls.js';
 import type { LiveStream } from '@/server/services/live-streams';
 import { claimPlayback, onOtherPlayback } from '@/lib/live-playback';
+import { voxTvPlayer } from '@/lib/vox-streams';
 
 export function LiveVideo({ sources, home = false }: { sources: LiveStream[]; home?: boolean }) {
   const [id, setId] = useState((sources.find(source => source.enabled) ?? sources[0])?.id);
   const source = sources.find(item => item.id === id) ?? sources[0];
+  const officialPlayer = source?.public_url === voxTvPlayer;
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState('');
   const [embedVersion, setEmbedVersion] = useState(0);
   const embedLoadTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const frame = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const owner = useRef({});
   const controller = useRef<{ stop: () => void; fail: () => void; wait: () => void; playing: () => void; pause: () => void } | null>(null);
@@ -20,6 +23,14 @@ export function LiveVideo({ sources, home = false }: { sources: LiveStream[]; ho
     controller.current?.stop();
     setOpen(false);
     setStatus('');
+  }
+
+  async function openFullscreen() {
+    try {
+      await frame.current?.requestFullscreen();
+    } catch {
+      setStatus('Use o controle de tela cheia do player.');
+    }
   }
 
   useEffect(() => onOtherPlayback(owner.current, () => {
@@ -176,20 +187,20 @@ export function LiveVideo({ sources, home = false }: { sources: LiveStream[]; ho
         {sources.map(item => <option key={item.id} value={item.id}>{item.name}{item.enabled ? '' : ' · indisponível'}</option>)}
       </select>
     </label>}
-    <div className="camera-frame">
+    <div className="camera-frame" ref={frame}>
       {source.protocol !== 'embed' && <video ref={video} hidden={!open} controls playsInline preload="none"
         aria-label={source.name} onPlaying={() => controller.current?.playing()} onWaiting={() => controller.current?.wait()}
         onPause={() => controller.current?.pause()} onStalled={() => controller.current?.wait()}
         onError={() => controller.current?.fail()} onEnded={() => controller.current?.fail()} />}
       {open && source.protocol === 'embed' && <iframe key={embedVersion} src={source.public_url} title={source.name}
-        allow="fullscreen" allowFullScreen referrerPolicy="no-referrer"
-        sandbox={source.id === 'legacy-camera' ? 'allow-scripts allow-same-origin' : 'allow-scripts'}
+        allow={officialPlayer ? 'fullscreen; autoplay' : 'fullscreen'} allowFullScreen referrerPolicy="no-referrer"
+        sandbox={officialPlayer || source.id === 'legacy-camera' ? 'allow-scripts allow-same-origin' : 'allow-scripts'}
         onLoad={() => { clearTimeout(embedLoadTimer.current); setStatus(''); }}
         onError={() => { setOpen(false); setStatus('Player indisponível. Tente novamente.'); }} />}
       {!open && <div className="camera-poster">
         {originalCamera && <><div className="camera-lens" aria-hidden="true"><span>◎</span></div><p>Uma janela para a Biosfera.</p></>}
         <button type="button" className="button" disabled={!source.enabled} onClick={play}>
-          {originalCamera && <span aria-hidden="true">▶ </span>}Assistir ao vivo
+          {originalCamera && <span aria-hidden="true">▶ </span>}{officialPlayer ? 'ASSISTA AO VIVO' : 'Assistir ao vivo'}
         </button>
         {originalCamera && <small>A transmissão começa quando você escolhe assistir.</small>}
         {!source.enabled && <p>Transmissão indisponível.</p>}
@@ -197,6 +208,11 @@ export function LiveVideo({ sources, home = false }: { sources: LiveStream[]; ho
     </div>
     {status && <p role="status">{status}</p>}
     {open && <div className="camera-help"><button type="button" className="text-button" onClick={close}>Fechar transmissão</button>
+      {officialPlayer && <button type="button" className="text-button" onClick={openFullscreen}>Tela cheia</button>}
+      {source.protocol === 'embed' && <button type="button" className="text-button" onClick={() => {
+        setStatus('Recarregando o player…');
+        setEmbedVersion(version => version + 1);
+      }}>Recarregar player</button>}
       {source.protocol === 'embed' && <a href={source.public_url} target="_blank" rel="noopener noreferrer">Abrir player em outra aba</a>}
     </div>}
   </section>;
