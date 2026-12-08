@@ -199,6 +199,7 @@ export function LiveVideo({ sources, home = false, sectionId = 'camera-ao-vivo' 
         onPause={() => controller.current?.pause()} onStalled={() => controller.current?.wait()}
         onError={() => controller.current?.fail()} onEnded={() => controller.current?.fail()} />}
       {open && source.protocol === 'embed' && <iframe key={embedVersion} src={source.public_url} title={source.name}
+        scrolling={officialPlayer ? 'no' : undefined}
         allow={officialPlayer || legacyCamera ? 'fullscreen; autoplay' : 'fullscreen'} allowFullScreen referrerPolicy="no-referrer"
         sandbox={officialPlayer || legacyCamera ? 'allow-scripts allow-same-origin' : 'allow-scripts'}
         onLoad={() => { clearTimeout(embedLoadTimer.current); setStatus(''); }}

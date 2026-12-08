@@ -109,6 +109,7 @@ test('VoxHD carrega por clique, mantém a rádio entre páginas e alterna os pla
   await page.getByRole('button', { name: 'ASSISTA AO VIVO' }).click();
   await expect(radio).toHaveCount(0);
   await expect(tv).toHaveAttribute('allowfullscreen', '');
+  await expect(tv).toHaveAttribute('scrolling', 'no');
   await page.getByRole('button', { name: 'Tela cheia', exact: true }).click();
   await expect.poll(() => page.evaluate(() => document.fullscreenElement?.classList.contains('camera-frame'))).toBe(true);
   await page.evaluate(() => document.exitFullscreen());
